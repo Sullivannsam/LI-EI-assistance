@@ -1,0 +1,123 @@
+# Li Ei Home configuration.
+# Secrets go in .env, never here. Paths are relative to this project folder.
+
+assistant:
+  name: "Li Ei"
+  wake_word: "hey li ei"
+  wake_aliases: ["hey li ei", "hey lee eye", "hey jarvis"]
+  language: "en"            # en (English). "en" is the only packaged language.
+  timezone: "auto"          # auto = use computer timezone
+
+# Continuous, friend-like conversation. The wake word starts the session;
+# after that the mic stays open and Li Ei answers without being re-triggered.
+conversation:
+  mode: "continuous"        # continuous | wake   (wake = trigger every turn)
+  idle_timeout_seconds: 25  # go back to wake mode after this much silence
+  exit_phrases: ["goodbye", "bye", "stop listening", "that's all", "see you"]
+  barge_in: true            # talking over Li Ei stops her reply immediately
+  barge_in_threshold: 0.02  # mic RMS needed to interrupt playback
+  max_reply_words: 60       # keep spoken answers short and quick
+
+audio:
+  sample_rate: 16000
+  device_index: null        # null = default microphone
+  wake_models: ["hey_jarvis"]   # openWakeWord model name(s). Train a custom "hey_li_ei" later.
+  wake_threshold: 0.5
+  wake_cooldown_seconds: 3
+  max_record_seconds: 8
+  silence_threshold: 0.012
+  silence_duration: 0.6     # shorter pause before replying
+  wake_sound: true          # short confirmation beep through TTS
+
+stt:
+  model: "tiny.en"          # tiny.en | base.en | small.en | medium.en (tiny = fastest)
+  device: "cpu"             # cpu | cuda
+  compute_type: "int8"      # int8 | float16 | float32
+  language: "en"
+
+tts:
+  # Pick a voice by name. Named presets below, or a path to ANY Piper .onnx,
+  # or "elevenlabs:<voice_id>". Run: python scripts/list_voices.py
+  voice: "amy"
+  engine: "piper"           # fallback when voice is not set (legacy)
+  piper:
+    model_path: "models/piper/en_US-amy-medium.onnx"
+    config_path: ""         # optional .onnx.json, leave empty to auto-detect
+    speaker: 0
+    length_scale: 1.0
+    # Drop any Piper .onnx + .onnx.json into models/piper/ — it auto-appears
+    # in `python scripts/list_voices.py` and can be selected by filename.
+  elevenlabs:
+    voice_id: "21m00Tcm4TlvDq8ikWAM"
+    model_id: "eleven_monolingual_v1"
+    stability: 0.5
+    similarity_boost: 0.75
+  voices:
+    amy:
+      engine: piper
+      model_path: "models/piper/en_US-amy-medium.onnx"
+    ryan:
+      engine: piper
+      model_path: "models/piper/en_US-ryan-high.onnx"
+    nova:
+      engine: elevenlabs
+      voice_id: "21m00Tcm4TlvDq8ikWAM"   # ElevenLabs "Rachel"
+    custom:
+      engine: piper
+      model_path: "models/piper/your-voice.onnx"   # your own voice file
+
+brain:
+  backend: "anthropic"      # anthropic | ollama
+  anthropic:
+    model: "claude-3-5-sonnet-20241022"
+    max_tokens: 1024
+  ollama:
+    host: "http://127.0.0.1:11434"
+    model: "li-ei:latest"
+    max_tokens: 1024
+  memory_turns: 8
+  temperature: 0.4
+
+vision:
+  enabled: true
+  backend: "auto"           # auto = follow brain.backend
+  anthropic_model: "claude-3-5-sonnet-20241022"
+  ollama_model: "llava:latest"
+  max_tokens: 512
+
+face:
+  enabled: true
+  camera_index: 0
+  similarity_threshold: 0.35
+  enrollment_images: 12
+  greet_on_recognize: true
+
+home_assistant:
+  url: "http://homeassistant.local:8123"
+  token_env: "HA_TOKEN"     # name of the variable in .env
+  verify_ssl: true
+  timeout: 10
+  device_cache_seconds: 60
+
+security:
+  confirm_for_services:
+    - "lock.*"
+    - "alarm_control_panel.*"
+    - "camera.disable"
+    - "camera.enable"
+  confirm_phrases: ["yes", "yes please", "confirm", "allow", "go ahead", "approved"]
+  deny_phrases: ["no", "nope", "cancel", "deny", "stop", "do not"]
+  confirm_timeout_seconds: 8
+
+logging:
+  file: "data/logs/actions.log"
+  level: "INFO"
+
+# Default permissions for faces that are not enrolled.
+permissions:
+  default_guest:
+    allow_domains: ["light", "scene", "switch", "climate"]
+    deny_services: ["lock.*", "alarm_control_panel.*", "camera.disable", "scene.turn_on"]
+  owner:
+    allow_domains: ["light", "scene", "switch", "climate", "lock", "alarm_control_panel", "camera"]
+    deny_services: []

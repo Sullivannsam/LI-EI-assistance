@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/
+models/
+*.wav
+*.mp3
+*.onnx
+*.enc
+secret.key
