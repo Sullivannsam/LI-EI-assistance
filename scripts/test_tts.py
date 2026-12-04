@@ -24,5 +24,5 @@ tts = TTS(cfg, voice=args.voice)
 text = " ".join(args.text) or "Hello, I am Li Ei. I am ready."
 print(f"Voice: {tts.voice_name} ({tts.engine})")
 print(f"Speaking: {text}")
-tts.speak(text)
+tts.speak(text, raise_errors=True)
 print("Done.")

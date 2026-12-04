@@ -69,6 +69,18 @@ Windows notes:
 
 ---
 
+### After installing: models, extras, and a health check
+
+```bash
+python -m pip install -r requirements-optional.txt   # recommended: better speech detection + keyring for the face key
+python scripts/setup_models.py                       # downloads wake-word, Piper voice, Whisper and face models (once)
+python main.py --doctor                              # checks everything and tells you exactly what to fix
+```
+
+Use **Python 3.11** for the smoothest install. `--doctor` is the first thing to run whenever something misbehaves.
+
+---
+
 ## 2. Secrets (.env)
 
 ```bash
@@ -153,7 +165,7 @@ This is the "component voice" idea: any voice model or voice id you want becomes
 
 ## 4. Wake word
 
-`audio.wake_models` defaults to `hey_jarvis` from openWakeWord. The assistant still answers to **"Hey Li Ei"** in normal speech; the listener uses the closest bundled model as the trigger.
+`audio.wake_models` defaults to `hey_jarvis` from openWakeWord, so out of the box **you say "Hey Jarvis"** to wake her. The engine only understands the models listed there; saying "Hey Li Ei" will not trigger it until you train a custom model (below). Wake-word model files are not included in the pip package: run `python scripts/setup_models.py` once (it also downloads the default Piper voice, the Whisper model and the face model).
 
 To get a true custom **"Hey Li Ei"** trigger:
 
@@ -229,15 +241,15 @@ Already set in `config.yaml`:
 brain:
   backend: anthropic
   anthropic:
-    model: claude-3-5-sonnet-20241022
+    model: claude-sonnet-5-5
 ```
 
-Add `ANTHROPIC_API_KEY` to `.env`. For faster, friend-like replies you can use the smaller model:
+The old `claude-3-5-sonnet-20241022` name is retired and fails; `python main.py --doctor` warns about it. Add `ANTHROPIC_API_KEY` to `.env`. For faster, friend-like replies you can use the smaller model:
 
 ```yaml
 brain:
   anthropic:
-    model: claude-3-5-haiku-20241022   # quicker and cheaper than Sonnet
+    model: claude-haiku-5-5   # quicker and cheaper; very good for voice
 ```
 
 ### Option B — free local Ollama
@@ -308,7 +320,9 @@ Look at the camera while it captures frames. Check with:
 python scripts/enroll_face.py --list
 ```
 
-Face embeddings are stored **encrypted** in `data/faces/faces.enc`. The key is `data/faces/secret.key`. Back up both together; losing the key means re-enrolling.
+Face embeddings are stored **encrypted** in `data/faces/faces.enc`. The encryption key is kept, in order of preference, in the `FACE_VAULT_KEY` environment variable, in your operating system's keyring (install `keyring` from `requirements-optional.txt`; an old `secret.key` file is moved there automatically), or as a last resort in `data/faces/secret.key` (a warning is shown, because anyone who can copy `data/faces` then gets both). **Back the key up**: losing it means re-enrolling. The vault is written atomically and a `faces.enc.bak` copy is kept.
+
+Add your name to `security.owners` in `config.yaml` so you get owner permissions; other enrolled people get `permissions.member` (no locks/cameras). Calibrate recognition with `python scripts/test_face.py`.
 
 Unknown faces become **Guest** automatically.
 
@@ -348,12 +362,12 @@ Tune the feel in `config.yaml`:
 conversation:
   mode: "continuous"
   idle_timeout_seconds: 25   # return to wake mode after silence
-  barge_in: true             # interrupt Li Ei mid-sentence
+  barge_in: false            # interrupt Li Ei mid-sentence (use headphones; see troubleshooting)
   max_reply_words: 60        # shorter = quicker to speak
 audio:
-  silence_duration: 0.6      # shorter = faster turn-taking
+  silence_duration: 0.8      # shorter = faster turn-taking
 stt:
-  model: "tiny.en"           # fastest local model
+  model: "base.en"           # tiny.en is fastest but makes more mistakes
 ```
 
 ---
@@ -385,7 +399,9 @@ Test the safety layer by asking the assistant to lock a door: it must ask for sp
 | Problem | Fix |
 |---|---|
 | `portaudio` / `sounddevice` error on Linux | `sudo apt install portaudio19-dev` then reinstall requirements |
-| `ImportError: openWakeWord` | `pip install openWakeWord onnxruntime` |
+| `pip install` fails on `openwakeword` / `tflite-runtime` | Use **Python 3.11** (tflite-runtime has no wheels for 3.12+ on Linux) |
+| Wake word error / models missing | `python scripts/setup_models.py` (downloads the models the pip package does not include) |
+| Anything unclear | `python main.py --doctor` checks every part and says what to fix |
 | Wake word never fires | Lower `audio.wake_threshold`; run `test_wake.py`; check mic RMS |
 | Wake word fires constantly | Raise threshold to 0.6–0.7; use a better mic |
 | `faster-whisper` is slow | Use `tiny.en` or `small.en`, `compute_type: int8` |
@@ -395,12 +411,15 @@ Test the safety layer by asking the assistant to lock a door: it must ask for sp
 | `homeassistant.local` not resolving | Use the IP address in `home_assistant.url` |
 | Camera snapshot 404 | Confirm entity id is `camera.xxx` and camera integration is enabled |
 | InsightFace install fails | Install C++ build tools (Windows) or `python3-dev` (Linux) |
-| Face vault decrypt error | Restore the matching `secret.key`, or delete both files and re-enroll |
+| Face vault decrypt error | Face recognition is disabled but the vault is **not** overwritten. Restore the matching key (`FACE_VAULT_KEY`, keyring, or `secret.key`) or `faces.enc.bak`; only if it is lost, delete `faces.enc` and re-enroll |
 | Claude 401 / quota | Check `ANTHROPIC_API_KEY`, or switch `brain.backend` to `ollama` |
 | Ollama tool calls ignored | Use a model trained for function calling; plain chat models will just answer in text |
 | Voice name not found | Run `python scripts/list_voices.py`; use the exact name, filename, or `elevenlabs:ID` |
-| Li Ei stops when she hears herself | Your mic is picking up the speakers — use headphones or raise `conversation.barge_in_threshold` |
-| Replies feel slow | Use `stt.model: tiny.en`, lower `audio.silence_duration`, lower `conversation.max_reply_words`, or switch to `brain.backend: ollama` with a fast model |
+| Li Ei interrupts / answers herself | Leave `conversation.barge_in: false`, or use headphones / a speakerphone with echo cancellation. Barge-in now measures her own echo and needs you to be 2.5x louder |
+| Li Ei did not hear the first words | Fixed: one shared microphone stream is used. If it persists, run `test_mic.py` and check `audio.device_index` |
+| "I can't reach my brain" | Internet/API outage. Set `brain.fallback_backend: ollama` for an automatic local fallback; simple commands ("turn on the kitchen light") already work offline |
+| Assistant seems frozen | Set `health.exit_on_stall: true` and run it under systemd (`deploy/li-ei.service`) so it restarts itself; `python scripts/healthcheck.py` shows its state |
+| Replies feel slow | Use `claude-haiku-5-5`, `stt.model: tiny.en`, lower `audio.silence_duration`, lower `conversation.max_reply_words`, or switch to `brain.backend: ollama` with a fast model |
 | She waits for wake word every time | `conversation.mode` is `wake`; set it to `continuous`, or remove `--wake-every-time` |
 
 General debugging order: mic → wake → STT → TTS → HA → brain → face.

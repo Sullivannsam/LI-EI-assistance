@@ -1,8 +1,16 @@
-"""Console + file logging for Li Ei Home."""
+"""Console + rotating file logging for Li Ei Home.
+
+Two separate files on purpose:
+  * data/logs/li_ei.log   - human-readable application log (this module)
+  * data/logs/actions.log - JSON-lines audit trail of device actions
+                            (written by modules/security.py)
+Both rotate, so neither can grow without limit on a small SD card.
+"""
 
 from __future__ import annotations
 
 import logging
+from logging.handlers import RotatingFileHandler
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -15,6 +23,8 @@ def setup_logger(cfg: "Config", name: str = "li_ei_home") -> logging.Logger:
 
     logger = logging.getLogger(name)
     logger.setLevel(level)
+    for handler in list(logger.handlers):
+        handler.close()
     logger.handlers.clear()
     logger.propagate = False
 
@@ -27,10 +37,18 @@ def setup_logger(cfg: "Config", name: str = "li_ei_home") -> logging.Logger:
     console.setFormatter(fmt)
     logger.addHandler(console)
 
-    log_file = cfg.path(str(cfg.get("logging.file", "data/logs/actions.log")))
-    log_file.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
-    file_handler.setFormatter(fmt)
-    logger.addHandler(file_handler)
+    app_log = cfg.path(str(cfg.get("logging.app_file", "data/logs/li_ei.log")))
+    try:
+        app_log.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            app_log,
+            maxBytes=int(cfg.get("logging.max_bytes", 2_000_000)),
+            backupCount=int(cfg.get("logging.backups", 3)),
+            encoding="utf-8",
+        )
+        file_handler.setFormatter(fmt)
+        logger.addHandler(file_handler)
+    except OSError as exc:  # read-only disk etc. must not stop the assistant
+        logger.warning("File logging disabled: %s", exc)
 
     return logger

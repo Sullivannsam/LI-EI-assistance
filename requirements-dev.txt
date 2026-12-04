@@ -1,0 +1,8 @@
+# Test-suite dependencies only: no audio hardware or heavy ML packages needed.
+pytest>=8.0
+numpy
+PyYAML
+python-dotenv
+requests
+cryptography
+anthropic
