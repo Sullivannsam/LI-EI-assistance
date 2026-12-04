@@ -1,29 +1,32 @@
-# Li Ei Home — Python 3.11
-# Install: python -m pip install -r requirements.txt
+# Li Ei Home - Python 3.11 recommended (3.10-3.12 work)
+# Install:  python -m pip install -r requirements.txt
+# Upper bounds are deliberate: they stop a surprise major release from breaking a
+# working assistant. Raise them on purpose, after running the tests.
 
-python-dotenv>=1.0.1
-PyYAML>=6.0.2
-rich>=13.9.4
+python-dotenv>=1.0.1,<2
+PyYAML>=6.0.2,<7
 
-# Audio / wake word / STT
-openWakeWord>=0.6.1
-faster-whisper>=1.1.0
-sounddevice>=0.5.1
-soundfile>=0.13.1
-numpy>=1.26.4
+# Audio / wake word / speech recognition
+# (openWakeWord's newest release is 0.6.0; the old ">=0.6.1" pin made pip fail.
+#  Its models are downloaded separately: python scripts/setup_models.py)
+openwakeword>=0.6.0,<0.7
+faster-whisper>=1.1.0,<2
+sounddevice>=0.5.1,<0.6
+soundfile>=0.13.1,<0.14
+numpy>=1.26.4,<2
 
-# TTS
-piper-tts>=1.3.0
-pygame>=2.6.1
+# Text-to-speech (piper-tts 1.3+ uses the SynthesisConfig API this code calls)
+piper-tts>=1.3.0,<2
+pygame>=2.6.1,<3
 
-# Brain + HTTP
-anthropic>=0.49.0
-requests>=2.32.3
+# Brain + HTTP (anthropic SDK 2.x no longer accepts `temperature`; the code does not send it)
+anthropic>=0.49.0,<3
+requests>=2.32.3,<3
 
 # Vision / face
-opencv-python>=4.10.0
-insightface>=0.7.3
-onnxruntime>=1.19.0
+opencv-python>=4.10.0,<5
+insightface>=0.7.3,<0.8
+onnxruntime>=1.19.0,<2
 
 # Encryption of local face data
-cryptography>=43.0.1
+cryptography>=43.0.1,<50

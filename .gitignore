@@ -10,3 +10,10 @@ models/
 *.onnx
 *.enc
 secret.key
+
+.pytest_cache/
+*.log
+*.log.*
+*.bak
+.coverage
+htmlcov/

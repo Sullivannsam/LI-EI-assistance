@@ -50,6 +50,33 @@ class Config:
             )
         return value
 
+    def validate(self) -> list[str]:
+        """Return human-readable warnings about likely misconfiguration."""
+        warnings: list[str] = []
+        retired = ("claude-3-5-sonnet", "claude-3-sonnet", "claude-3-opus", "claude-2")
+        for key in ("brain.anthropic.model", "vision.anthropic_model"):
+            model = str(self.get(key, ""))
+            if any(model.startswith(prefix) for prefix in retired):
+                warnings.append(
+                    f"{key} = {model!r} is a retired Claude model. "
+                    "Use e.g. claude-sonnet-5-5 or claude-haiku-5-5."
+                )
+        backend = str(self.get("brain.backend", "anthropic")).lower()
+        if backend == "anthropic" and not os.getenv("ANTHROPIC_API_KEY"):
+            warnings.append("ANTHROPIC_API_KEY is empty (brain.backend is anthropic).")
+        if not self.get("home_assistant.token"):
+            warnings.append("HA_TOKEN is empty - smart-home control will be unavailable.")
+        for name in self.get("security.owners", []) or []:
+            if not isinstance(name, str):
+                warnings.append("security.owners must be a list of names.")
+                break
+        threshold = float(self.get("face.similarity_threshold", 0.42))
+        if threshold < 0.3:
+            warnings.append(
+                f"face.similarity_threshold={threshold} is very low; strangers may be recognised."
+            )
+        return warnings
+
     def ensure_dirs(self) -> None:
         for relative in (
             self.get("logging.file", "data/logs/actions.log"),
@@ -69,8 +96,15 @@ def load_config(path: str | Path | None = None) -> Config:
     config_path = Path(path).expanduser() if path else (ROOT / "config.yaml")
     if not config_path.is_absolute():
         config_path = ROOT / config_path
-    with config_path.open("r", encoding="utf-8") as handle:
-        data = yaml.safe_load(handle) or {}
+    try:
+        with config_path.open("r", encoding="utf-8") as handle:
+            data = yaml.safe_load(handle) or {}
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"Config file not found: {config_path}") from exc
+    except yaml.YAMLError as exc:
+        raise RuntimeError(f"config.yaml is not valid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("config.yaml must contain a mapping at the top level")
 
     cfg = Config(data, root=config_path.parent)
     token_env = cfg.get("home_assistant.token_env", "HA_TOKEN")

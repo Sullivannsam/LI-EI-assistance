@@ -11,7 +11,7 @@
                                           ▼
                           ┌──────────────────────────────┐
                           │  Wake word (openWakeWord)    │
-                          │  "Hey Li Ei" / alias model   │
+                          │  "Hey Jarvis" (default model)   │
                           └───────────────┬──────────────┘
                                           │ detected
                                           ▼
@@ -78,25 +78,47 @@
 
 ## Runtime flow (friend-like conversation)
 
-1. `main.py` starts the always-on wake-word listener. One "Hey Li Ei" opens a session.
-2. In `continuous` mode the mic **stays open** — no wake word for follow-ups.
-3. Each utterance is recorded until silence; a webcam frame identifies the speaker.
-4. faster-whisper (tiny.en by default) transcribes locally for fast turn-taking.
-5. `Brain` builds a prompt with the person's permissions, a short reply-word limit, and a freshly fetched Home Assistant device list.
-6. Claude (or Ollama) returns text or a tool call.
-7. `ActionGuard` checks permissions, asks for spoken confirmation when needed, and logs the decision.
-8. `HomeAssistant` performs the action; `Vision` can describe camera snapshots.
-9. The tool result goes back into the brain; the final answer is spoken by the **selected voice** (any Piper `.onnx` or ElevenLabs id).
-10. `BargeInMonitor` watches the mic during playback — talking over Li Ei stops her reply immediately.
-11. "Goodbye" (or the idle timeout) ends the session and returns to wake-word mode.
+1. `main.py` builds the parts, loads models in parallel, opens **one** shared microphone stream (`MicStream`) and starts a heartbeat.
+2. The wake-word listener reads that stream. One wake word opens a **session** (an instant beep, not a spoken "Yes?").
+3. Identity is looked up **once per session** by `IdentityService` (worker thread with a timeout, cached 90 s, re-checked before any sensitive action). "Hello <name>" is said once per cooldown.
+4. Each utterance is recorded until the speaker pauses (adaptive noise floor + optional WebRTC VAD). Nobody speaks for `idle_timeout_seconds` → back to the wake word.
+5. faster-whisper transcribes locally; Whisper's silence hallucinations and a stray leading wake word are removed.
+6. **Fast path:** `LocalIntents` handles unambiguous commands ("turn on the kitchen light", "set the AC to 24") in milliseconds, offline, through the *same* guarded tool code as the model. Anything unsure falls through.
+7. Otherwise `Brain` asks Claude (streaming) with: persona, a cacheable device list (with rooms), the person's permissions, remembered facts, the time. Sentences are **spoken as they arrive**.
+8. Tool calls go to `ActionGuard` (permissions, rate limit, spoken confirmation, fresh face re-check for sensitive actions), then to `HomeAssistant` (validated ids, retries, circuit breaker). Every decision is audited.
+9. If the cloud is down, the circuit breaker skips it and the optional Ollama fallback answers; otherwise a short spoken error is given. The loop never dies and backs off 2→30 s on repeated errors.
+10. "Goodbye" or silence ends the session.
 
-Use `conversation.mode: wake` or `--wake-every-time` for the old trigger-per-turn behavior.
+```
+ MicStream (1 stream, auto-reopen) ──► subscribers: main (wake + recorder), barge-in
+        │
+ IDLE ──wake──► LISTENING ──speech──► THINKING ──► SPEAKING ──► LISTENING ...
+   ▲                │ idle timeout / goodbye                       │
+   └────────────────┴──────────────────────────────────────────────┘
+ Heartbeat thread: data/health.json  (stall → optional self-exit → systemd restarts)
+```
+
+Use `conversation.mode: wake` or `--wake-every-time` for the trigger-per-turn behavior.
+
+## Failure behavior (what happens when X breaks)
+
+| Failure | Behavior |
+|---|---|
+| Microphone unplugged / stalls | Supervisor re-opens it with back-off; loop reports and retries |
+| Internet / Claude down | Circuit breaker → Ollama fallback if configured, else a spoken error; local fast path still works |
+| Home Assistant down | Fail fast for 30 s, cached device list still used, spoken "can't reach Home Assistant" |
+| ElevenLabs down | Falls back to Piper for 60 s |
+| Webcam hangs | Lookup times out in 5 s → treated as Guest (fail closed) |
+| Face vault undecryptable | Face recognition off, vault left untouched, assistant keeps working |
+| Wake-word model missing | Auto-download once; else push-to-talk (terminal) or a clear exit message |
+| Any unexpected exception in a turn | Logged, short spoken apology (max once a minute), session continues |
 
 ## Trust boundaries
 
-- **Never auto-approved:** lock/unlock, alarm arm/disarm, camera disable (configurable).
-- **Guests** inherit `permissions.default_guest` from `config.yaml` and cannot use denied services even if the model asks.
-- Face embeddings are encrypted at rest with a locally generated Fernet key. No cloud face service.
+- **Never auto-approved:** lock/unlock, alarm arm/disarm, camera disable (configurable). Confirmation is whole-word yes/no; any denial wins; no audio stack = denied.
+- **Three permission tiers** (`default_guest`, `member`, `owner`); enrolled people are *not* owners unless listed in `security.owners`.
+- **Untrusted text** (device names, camera descriptions, remembered facts, tool results) is sanitised and labelled as data. Dangerous HA domains (`shell_command`, `script`, `homeassistant`, ...) are blocked for the model regardless of config.
+- Face embeddings are encrypted at rest; the key is in an env var or the OS keyring where possible. There is no liveness detection: treat face ID as convenience, not as strong authentication.
 - Audio, STT, wake word, face embeddings and Piper TTS stay on the machine. Only the chosen brain backend (and optional ElevenLabs) leave it.
 
 ## Folder structure
@@ -114,15 +136,18 @@ LiEiHome/
 ├── modules/
 │   ├── __init__.py
 │   ├── config.py            ← config.yaml + .env loading
-│   ├── logger.py            ← file + console logging
-│   ├── audio.py             ← wake word, recording, playback helpers
+│   ├── logger.py            ← rotating file + console logging
+│   ├── audio.py             ← shared mic stream, wake word, recording, barge-in
 │   ├── stt.py               ← faster-whisper
 │   ├── tts.py               ← Piper + ElevenLabs
 │   ├── face.py              ← InsightFace enrollment + encrypted vault
 │   ├── vision.py            ← image description via Claude/Ollama
-│   ├── home_assistant.py    ← REST client + device discovery
+│   ├── home_assistant.py    ← REST client, discovery, name resolution
 │   ├── security.py          ← confirmation + permission + audit log
-│   └── brain.py             ← Claude/Ollama tool-calling loop + memory
+│   ├── brain.py             ← Claude/Ollama tool-calling loop, streaming, fallback
+│   ├── identity.py, intents.py, memory.py, resilience.py, health.py, llm.py, doctor.py
+├── tests/                   ← pytest suite (no hardware needed)
+├── deploy/li-ei.service     ← systemd template
 ├── scripts/
 │   ├── enroll_face.py
 │   ├── test_mic.py

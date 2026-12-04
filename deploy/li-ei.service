@@ -1,0 +1,34 @@
+# systemd unit template for running Li Ei Home as a service on Linux.
+#
+#   sudo cp deploy/li-ei.service /etc/systemd/system/li-ei.service
+#   sudo nano /etc/systemd/system/li-ei.service     # fix User= and the two paths
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now li-ei
+#   journalctl -u li-ei -f                          # live log
+#
+# Also set  health.exit_on_stall: true  in config.yaml, so a frozen process
+# exits and is restarted by Restart=on-failure below.
+[Unit]
+Description=Li Ei Home voice assistant
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=CHANGE_ME
+Group=CHANGE_ME
+SupplementaryGroups=audio video
+WorkingDirectory=/home/CHANGE_ME/LI-EI-assistance
+ExecStart=/home/CHANGE_ME/LI-EI-assistance/.venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+# Give the models time to load before systemd thinks it hung
+TimeoutStartSec=180
+# Hardening: it only needs to write inside its own folder
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/home/CHANGE_ME/LI-EI-assistance
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

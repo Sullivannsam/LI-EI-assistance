@@ -3,37 +3,53 @@
 
 assistant:
   name: "Li Ei"
-  wake_word: "hey li ei"
-  wake_aliases: ["hey li ei", "hey lee eye", "hey jarvis"]
-  language: "en"            # en (English). "en" is the only packaged language.
-  timezone: "auto"          # auto = use computer timezone
+  wake_word: "hey li ei"          # what the README/prompts call it
+  # IMPORTANT: the wake-word ENGINE only understands the models listed in
+  # audio.wake_models below. Out of the box that is "hey_jarvis", so you must
+  # SAY "Hey Jarvis". A custom "hey li ei" model needs training (see README).
+  wake_aliases: ["hey li ei", "hey lee eye", "hey jarvis"]   # stripped from the start of what you say
+  language: "en"
+  timezone: "auto"
 
 # Continuous, friend-like conversation. The wake word starts the session;
 # after that the mic stays open and Li Ei answers without being re-triggered.
 conversation:
   mode: "continuous"        # continuous | wake   (wake = trigger every turn)
-  idle_timeout_seconds: 25  # go back to wake mode after this much silence
+  idle_timeout_seconds: 25  # silence this long -> back to wake word (now actually enforced)
   exit_phrases: ["goodbye", "bye", "stop listening", "that's all", "see you"]
-  barge_in: true            # talking over Li Ei stops her reply immediately
-  barge_in_threshold: 0.02  # mic RMS needed to interrupt playback
-  max_reply_words: 60       # keep spoken answers short and quick
+  # Talking over her to interrupt. Works best with HEADPHONES or a speakerphone
+  # with echo cancellation. With ordinary speakers the mic hears her own voice,
+  # so it is OFF by default.
+  barge_in: false
+  barge_in_threshold: 0.04        # minimum mic level that can count as you
+  barge_in_margin: 2.5            # must be this many times louder than her own echo
+  barge_in_grace_seconds: 0.7     # time spent measuring the echo level
+  barge_in_hold_seconds: 0.4      # you must keep talking this long
+  max_reply_words: 60
 
 audio:
   sample_rate: 16000
-  device_index: null        # null = default microphone
-  wake_models: ["hey_jarvis"]   # openWakeWord model name(s). Train a custom "hey_li_ei" later.
-  wake_threshold: 0.5
+  device_index: null        # null = default microphone (python scripts/test_mic.py lists them)
+  stall_seconds: 5          # mic silent-stream watchdog: reopen the device after this long
+  wake_models: ["hey_jarvis"]   # openWakeWord model name(s); downloaded by scripts/setup_models.py
+  wake_threshold: 0.5       # raise (0.6-0.7) if it triggers by itself, lower if it misses you
+  wake_patience: 2          # consecutive 80 ms blocks above threshold (filters one-block false alarms)
   wake_cooldown_seconds: 3
-  max_record_seconds: 8
-  silence_threshold: 0.012
-  silence_duration: 0.6     # shorter pause before replying
-  wake_sound: true          # short confirmation beep through TTS
+  wake_sound: "beep"        # beep (instant) | voice (says "Yes?") | false
+  vad: "auto"               # auto = WebRTC VAD if 'webrtcvad-wheels' is installed, else adaptive energy
+  vad_aggressiveness: 2     # 0-3, higher = stricter
+  max_record_seconds: 12    # longest single sentence
+  silence_threshold: 0.012  # floor for the adaptive speech detector
+  silence_duration: 0.8     # pause that ends a sentence
+  min_speech_seconds: 0.25
 
 stt:
-  model: "tiny.en"          # tiny.en | base.en | small.en | medium.en (tiny = fastest)
+  model: "base.en"          # tiny.en (fastest, more mistakes) | base.en | small.en | medium.en
   device: "cpu"             # cpu | cuda
   compute_type: "int8"      # int8 | float16 | float32
   language: "en"
+  beam_size: 1              # 1 = fastest, 5 = slightly more accurate
+  initial_prompt: ""        # optional vocabulary hint, e.g. "Li Ei, Home Assistant, thermostat"
 
 tts:
   # Pick a voice by name. Named presets below, or a path to ANY Piper .onnx,
@@ -41,17 +57,16 @@ tts:
   voice: "amy"
   engine: "piper"           # fallback when voice is not set (legacy)
   piper:
-    model_path: "models/piper/en_US-amy-medium.onnx"
+    model_path: "models/piper/en_US-amy-medium.onnx"   # downloaded by scripts/setup_models.py
     config_path: ""         # optional .onnx.json, leave empty to auto-detect
     speaker: 0
-    length_scale: 1.0
-    # Drop any Piper .onnx + .onnx.json into models/piper/ — it auto-appears
-    # in `python scripts/list_voices.py` and can be selected by filename.
+    length_scale: 1.0       # >1 slower, <1 faster
   elevenlabs:
     voice_id: "21m00Tcm4TlvDq8ikWAM"
-    model_id: "eleven_monolingual_v1"
+    model_id: "eleven_flash_v2_5"   # low latency. (eleven_monolingual_v1 is deprecated)
     stability: 0.5
     similarity_boost: 0.75
+    timeout: 10             # seconds; on failure Li Ei falls back to Piper for a minute
   voices:
     amy:
       engine: piper
@@ -68,29 +83,54 @@ tts:
 
 brain:
   backend: "anthropic"      # anthropic | ollama
+  # Used automatically when the main backend is unreachable (internet down,
+  # outage). Needs Ollama running. null = no fallback.
+  fallback_backend: null    # null | ollama
+  local_intents: true       # "turn on the kitchen light" is handled instantly, locally, even offline
   anthropic:
-    model: "claude-3-5-sonnet-20241022"
+    # claude-sonnet-5-5 = smartest, claude-haiku-5-5 = fastest/cheapest (great for voice).
+    # claude-3-5-sonnet-20241022 is RETIRED and will fail.
+    model: "claude-sonnet-5-5"
     max_tokens: 1024
+    timeout: 25             # seconds before giving up (SDK default is 10 minutes!)
+    max_retries: 2
   ollama:
     host: "http://127.0.0.1:11434"
     model: "li-ei:latest"
     max_tokens: 1024
+    timeout: 90
   memory_turns: 8
-  temperature: 0.4
+  facts_in_prompt: 15       # remembered facts included in every request
+  temperature: 0.4          # used by Ollama only (current Claude models do not accept it)
+  max_tool_rounds: 6
+  breaker_failures: 3       # after this many failures in a row, skip the cloud ...
+  breaker_reset_seconds: 45 # ... for this long (answers instantly from the fallback / with an error)
 
 vision:
   enabled: true
   backend: "auto"           # auto = follow brain.backend
-  anthropic_model: "claude-3-5-sonnet-20241022"
+  anthropic_model: "claude-sonnet-5-5"
   ollama_model: "llava:latest"
   max_tokens: 512
 
 face:
   enabled: true
   camera_index: 0
-  similarity_threshold: 0.35
+  # Cosine similarity needed to accept someone. Calibrate with scripts/test_face.py.
+  # (The old 0.35 was permissive enough to risk recognising look-alikes.)
+  similarity_threshold: 0.42
+  min_margin: 0.04          # if two enrolled people score this close, treat as Guest
+  min_detection_score: 0.6
+  min_face_pixels: 60
+  verify_frames: 3          # frames captured per lookup ...
+  verify_votes: 2           # ... of which this many must agree
+  det_size: 480
   enrollment_images: 12
   greet_on_recognize: true
+  greet_cooldown_minutes: 30   # "Hello Sam" at most once per 30 min, not every sentence
+  reidentify_seconds: 90       # re-check who is there this often (and before sensitive actions)
+  guest_recheck_seconds: 20
+  lookup_timeout_seconds: 5    # a hung webcam can never freeze the assistant
 
 home_assistant:
   url: "http://homeassistant.local:8123"
@@ -98,26 +138,54 @@ home_assistant:
   verify_ssl: true
   timeout: 10
   device_cache_seconds: 60
+  use_areas: true           # tell the model which room each device is in ("kitchen light")
+  # Only these device types are listed to the model (keeps the prompt small).
+  prompt_domains: [light, switch, climate, scene, lock, cover, fan, media_player, camera, alarm_control_panel, vacuum, humidifier]
+  breaker_failures: 3       # Home Assistant down? fail fast instead of waiting 10 s per command
+  breaker_reset_seconds: 30
 
 security:
+  # Names (as enrolled) that get permissions.owner. Everyone else who is enrolled
+  # gets permissions.member. Unknown faces get permissions.default_guest.
+  owners: ["samm"]
   confirm_for_services:
     - "lock.*"
     - "alarm_control_panel.*"
     - "camera.disable"
     - "camera.enable"
+    # - "cover.*"           # uncomment if you have a garage door
   confirm_phrases: ["yes", "yes please", "confirm", "allow", "go ahead", "approved"]
-  deny_phrases: ["no", "nope", "cancel", "deny", "stop", "do not"]
+  deny_phrases: ["no", "nope", "cancel", "deny", "stop", "do not"]   # any denial wins
   confirm_timeout_seconds: 8
+  max_actions_per_minute: 20  # circuit-breaker against a confused model flapping devices
 
 logging:
-  file: "data/logs/actions.log"
+  file: "data/logs/actions.log"      # JSON-lines audit trail of every device action
+  app_file: "data/logs/li_ei.log"    # normal application log
   level: "INFO"
+  max_bytes: 2000000                 # both logs rotate at this size
+  backups: 3
 
-# Default permissions for faces that are not enrolled.
+health:
+  file: "data/health.json"
+  interval_seconds: 5
+  idle_stall_seconds: 45     # waiting for the wake word but no progress for this long = frozen
+  busy_stall_seconds: 240    # thinking/speaking longer than this = frozen
+  exit_on_stall: false       # true: exit so systemd/Docker restarts a frozen process
+
 permissions:
+  # Faces that are not enrolled. Scenes are not allowed (no contradiction any more).
   default_guest:
-    allow_domains: ["light", "scene", "switch", "climate"]
-    deny_services: ["lock.*", "alarm_control_panel.*", "camera.disable", "scene.turn_on"]
+    allow_domains: ["light", "switch", "climate"]
+    deny_services: ["lock.*", "alarm_control_panel.*", "camera.*"]
+  # Enrolled people who are NOT in security.owners.
+  member:
+    allow_domains: ["light", "scene", "switch", "climate", "fan", "media_player"]
+    deny_services: ["lock.*", "alarm_control_panel.*", "camera.*"]
   owner:
-    allow_domains: ["light", "scene", "switch", "climate", "lock", "alarm_control_panel", "camera"]
+    allow_domains: ["light", "scene", "switch", "climate", "lock", "alarm_control_panel", "camera", "cover", "fan", "media_player", "vacuum", "humidifier"]
     deny_services: []
+  # Per-person override: a block named exactly like the enrolled person wins, e.g.
+  # sara:
+  #   allow_domains: ["light", "scene", "climate"]
+  #   deny_services: []
