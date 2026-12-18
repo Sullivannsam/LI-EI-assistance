@@ -1,6 +1,15 @@
 # Changelog
 
-## Open anything (current)
+## Windows + Docker one-click (current)
+
+- Added Windows/Linux compatibility fixes for app launching (`os.startfile`/`explorer` on Windows, platform-aware defaults).
+- Added `--chat` interactive text mode (no mic/TTS) for Docker and easy testing.
+- Added confirmation text fallback for no-mic environments.
+- Added Docker packaging (`Dockerfile`, `docker-compose.yml`, `.dockerignore`) with Ollama service.
+- Added one-click launchers: `Start-LiEi-Docker.bat`, `Run-LiEi-Windows.bat`, `start-liei.sh`.
+- Config supports `OLLAMA_HOST` / `OLLAMA_MODEL` env overrides.
+
+## Open anything
 
 - Added `AppLauncher` and `open_app`: launch terminal, browser, file manager,
   editor, calculator, any exact program in PATH, a local file/folder or a URL.

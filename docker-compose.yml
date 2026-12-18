@@ -1,0 +1,67 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: li-ei-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  # Pulls the local model once. Safe to re-run.
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: li-ei-ollama-pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull ${LI_EI_MODEL:-li-ei:latest} || echo 'Model pull failed - make sure the model exists or change config.yaml'"]
+    restart: "no"
+
+  li-ei:
+    build: .
+    container_name: li-ei-home
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${LI_EI_MODEL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      FACE_VAULT_KEY: ${FACE_VAULT_KEY:-}
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./.env:/app/.env
+      - li_ei_data:/app/data
+      - li_ei_models:/app/models
+    stdin_open: true
+    tty: true
+    # Text chat works everywhere (Windows Docker/macOS/Linux) with no mic/speaker.
+    command: ["--chat", "--no-tts", "--no-face"]
+
+  doctor:
+    build: .
+    profiles: ["doctor"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./.env:/app/.env
+      - li_ei_data:/app/data
+      - li_ei_models:/app/models
+    command: ["--doctor"]
+
+volumes:
+  ollama:
+  li_ei_data:
+  li_ei_models:

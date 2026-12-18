@@ -202,8 +202,26 @@ class ActionGuard:
                 self.tts.speak(f"{description}. Please say yes or no.")
             except Exception as exc:  # noqa: BLE001
                 log.warning("Could not speak confirmation prompt: %s", exc)
+
+        # Text fallback for --chat / Docker / no-mic environments.
         if self.recorder is None or self.stt is None:
-            return False
+            try:
+                import sys
+                if sys.stdin is not None and sys.stdin.isatty():
+                    print(f"{description}")
+                    heard = input("Confirm (yes/no): ").strip()
+                else:
+                    return False
+            except Exception as exc:  # noqa: BLE001 - fail closed
+                self.log("confirmation", {"description": description}, False, person, str(exc))
+                return False
+            approved = parse_confirmation(heard, self.confirm_phrases, self.deny_phrases)
+            self.log(
+                "confirmation", {"description": description, "heard": heard, "mode": "text"},
+                approved, person, "" if approved else "not approved",
+            )
+            return approved
+
         try:
             audio = self.recorder.record_until_silence(
                 max_seconds=self.confirm_timeout,

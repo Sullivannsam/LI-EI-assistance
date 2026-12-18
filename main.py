@@ -459,6 +459,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Li Ei Home assistant")
     parser.add_argument("--once", action="store_true", help="exit after one exchange")
     parser.add_argument("--text", type=str, help="process text directly (no mic/speaker loop)")
+    parser.add_argument("--chat", action="store_true", help="interactive text chat (no mic/speaker needed)")
     parser.add_argument("--no-face", action="store_true", help="disable face recognition")
     parser.add_argument("--no-tts", action="store_true", help="print answers without speaking")
     parser.add_argument("--voice", type=str, help="voice name from config.yaml / list_voices.py")
@@ -488,9 +489,10 @@ def main(argv: list[str] | None = None) -> int:
     comps = build_components(cfg, voice=args.voice)
     if args.no_face:
         comps["face"].enabled = False
+    speak_enabled = not args.no_tts and not args.chat
     assistant = Assistant(
         cfg, comps,
-        speak_enabled=not args.no_tts,
+        speak_enabled=speak_enabled,
         use_face=not args.no_face,
         once=args.once,
         push_to_talk=args.push_to_talk,
@@ -505,6 +507,25 @@ def main(argv: list[str] | None = None) -> int:
             assistant.handle(args.text)
         finally:
             comps["mic"].stop()
+        return 0
+
+    if args.chat:
+        # Text-only REPL: works on Windows/Linux/Docker without microphone or speakers.
+        print(f"{assistant.name} text chat. Type 'goodbye' to exit.")
+        try:
+            while not assistant.stopping:
+                try:
+                    line = input("You: ").strip()
+                except EOFError:
+                    break
+                if not line:
+                    continue
+                if is_exit(line, cfg):
+                    print(f"{assistant.name}: Goodbye.")
+                    break
+                assistant.handle(line)
+        except KeyboardInterrupt:
+            pass
         return 0
 
     _install_signals(assistant)

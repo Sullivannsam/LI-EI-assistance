@@ -44,6 +44,7 @@ inside her own project. No cloud AI key, no subscription.
 
 ```bash
 python main.py                 # push-to-talk: press Enter to talk
+python main.py --chat --no-tts --no-face   # text chat (works on Windows/Docker)
 python main.py --offline       # force local-only
 python main.py --online        # allow web search/research
 python main.py --text "hello" --no-tts --no-face
@@ -53,6 +54,35 @@ python main.py --doctor        # check the setup
 Try saying: "research local Piper voices", then "yes, read it", then "open it
 for me". Also try "open the terminal", "can you read it for me?", "what backups
 can I restore?" or "restore backup 1".
+
+## One-click install (Docker)
+
+Best for trying Li Ei quickly on Windows/macOS/Linux (text chat mode).
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+2. Windows: double-click **`Start-LiEi-Docker.bat`**. Linux/macOS: run `./start-liei.sh`.
+3. Docker starts Ollama, pulls the model (if available), then opens Li Ei text chat.
+
+Manual:
+
+```bash
+docker compose up -d --build ollama
+docker compose run --rm ollama-pull
+docker compose run --rm --build li-ei
+```
+
+Notes:
+- Docker text chat works everywhere. Real microphone/speaker voice mode is best run natively (Linux supports Docker audio passthrough; Windows Docker Desktop does not).
+- The default model is `li-ei:latest` (your local custom model). For a friend without it, set `LI_EI_MODEL` to a model they have (e.g. `llama3.2`) and update `brain.ollama.model` in `config.yaml`, or import your Li Ei model into Ollama first.
+
+## Native Windows run
+
+Double-click **`Run-LiEi-Windows.bat`** (needs Python 3.11+). It creates a venv, installs deps, and starts text chat. For voice on Windows, use:
+
+```bat
+.venv\Scripts\activate
+python main.py --push-to-talk --no-face
+```
 
 Say `goodbye` to end a conversation session. `Ctrl-C` stops cleanly.
 

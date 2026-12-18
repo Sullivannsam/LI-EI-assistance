@@ -101,5 +101,12 @@ def load_config(path: str | Path | None = None) -> Config:
     cfg = Config(data, root=config_path.parent)
     token_env = cfg.get("home_assistant.token_env", "HA_TOKEN")
     cfg.data.setdefault("home_assistant", {})["token"] = os.getenv(token_env, "")
+    # Docker/CI friendly overrides (keep secrets/config local by default).
+    ollama_host = os.getenv("OLLAMA_HOST") or os.getenv("LI_EI_OLLAMA_HOST")
+    if ollama_host:
+        cfg.data.setdefault("brain", {}).setdefault("ollama", {})["host"] = ollama_host
+    ollama_model = os.getenv("OLLAMA_MODEL") or os.getenv("LI_EI_MODEL")
+    if ollama_model:
+        cfg.data.setdefault("brain", {}).setdefault("ollama", {})["model"] = ollama_model
     cfg.ensure_dirs()
     return cfg

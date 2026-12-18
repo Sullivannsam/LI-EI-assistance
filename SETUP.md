@@ -2,9 +2,15 @@
 
 ## 1. Requirements
 
-- Python 3.11+ (3.14 works), Linux
+- Python 3.11+ (3.14 works), Linux or Windows
 - [Ollama](https://ollama.com) running locally with the model `li-ei:latest`
 - A microphone; speakers/headphones optional (`--no-tts` prints replies)
+
+### Quick install
+
+- **Windows (native):** double-click `Run-LiEi-Windows.bat`.
+- **Windows/macOS/Linux (Docker, text chat):** double-click `Start-LiEi-Docker.bat` or run `./start-liei.sh`.
+- Docker uses `OLLAMA_HOST=http://ollama:11434` automatically; native runs use `http://127.0.0.1:11434` unless you set `OLLAMA_HOST`.
 
 ```bash
 python -m pip install -r requirements.txt

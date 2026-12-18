@@ -110,10 +110,13 @@ tts:
 # the first available command on the right is used. Exact program names found
 # in PATH are also accepted, as are http(s) URLs and local files/folders.
 apps:
-  open_command: "xdg-open"  # used for URLs, files and folders (the desktop default)
+  open_command: "auto"      # auto = xdg-open (Linux) / explorer+startfile (Windows)
   allow_path_commands: true # allow any exact executable name in PATH
   aliases:
     terminal:
+      - "wt"
+      - "powershell"
+      - "cmd"
       - "x-terminal-emulator"
       - "gnome-terminal"
       - "konsole"
@@ -121,16 +124,16 @@ apps:
       - "kitty"
       - "alacritty"
       - "xterm"
-    browser: ["xdg-open", "firefox", "chromium", "google-chrome"]
-    web browser: ["xdg-open", "firefox", "chromium", "google-chrome"]
-    files: ["xdg-open", "nautilus", "thunar", "dolphin"]
-    file manager: ["xdg-open", "nautilus", "thunar", "dolphin"]
-    editor: ["xdg-open", "gedit", "kate", "code"]
-    text editor: ["xdg-open", "gedit", "kate", "code"]
-    calculator: ["gnome-calculator", "kcalc", "galculator"]
-    settings: ["gnome-control-center", "systemsettings5"]
-    mail: ["xdg-open", "thunderbird"]
-    music: ["xdg-open", "rhythmbox"]
+    browser: ["explorer", "xdg-open", "firefox", "chrome", "msedge", "chromium", "google-chrome"]
+    web browser: ["explorer", "xdg-open", "firefox", "chrome", "msedge", "chromium", "google-chrome"]
+    files: ["explorer", "xdg-open", "nautilus", "thunar", "dolphin"]
+    file manager: ["explorer", "xdg-open", "nautilus", "thunar", "dolphin"]
+    editor: ["notepad", "code", "xdg-open", "gedit", "kate"]
+    text editor: ["notepad", "code", "xdg-open", "gedit", "kate"]
+    calculator: ["calc", "gnome-calculator", "kcalc", "galculator"]
+    settings: ["start", "gnome-control-center", "systemsettings5"]
+    mail: ["outlook", "thunderbird", "xdg-open"]
+    music: ["spotify", "rhythmbox", "xdg-open"]
 
 brain:
   backend: "ollama"         # local Li Ei model - no cloud API, no API key
