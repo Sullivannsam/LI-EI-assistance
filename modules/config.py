@@ -53,17 +53,9 @@ class Config:
     def validate(self) -> list[str]:
         """Return human-readable warnings about likely misconfiguration."""
         warnings: list[str] = []
-        retired = ("claude-3-5-sonnet", "claude-3-sonnet", "claude-3-opus", "claude-2")
-        for key in ("brain.anthropic.model", "vision.anthropic_model"):
-            model = str(self.get(key, ""))
-            if any(model.startswith(prefix) for prefix in retired):
-                warnings.append(
-                    f"{key} = {model!r} is a retired Claude model. "
-                    "Use e.g. claude-sonnet-5-5 or claude-haiku-5-5."
-                )
-        backend = str(self.get("brain.backend", "anthropic")).lower()
-        if backend == "anthropic" and not os.getenv("ANTHROPIC_API_KEY"):
-            warnings.append("ANTHROPIC_API_KEY is empty (brain.backend is anthropic).")
+        backend = str(self.get("brain.backend", "ollama")).lower()
+        if backend != "ollama":
+            warnings.append("Only the local Ollama brain is supported; set brain.backend to ollama.")
         if not self.get("home_assistant.token"):
             warnings.append("HA_TOKEN is empty - smart-home control will be unavailable.")
         for name in self.get("security.owners", []) or []:

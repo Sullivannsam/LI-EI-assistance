@@ -3,11 +3,12 @@
 
 assistant:
   name: "Li Ei"
-  wake_word: "hey li ei"          # what the README/prompts call it
-  # IMPORTANT: the wake-word ENGINE only understands the models listed in
-  # audio.wake_models below. Out of the box that is "hey_jarvis", so you must
-  # SAY "Hey Jarvis". A custom "hey li ei" model needs training (see README).
-  wake_aliases: ["hey li ei", "hey lee eye", "hey jarvis"]   # stripped from the start of what you say
+  wake_word: "hey li ei"          # spoken identity of the assistant
+  # Voice wake needs a custom openWakeWord model trained on "Hey Li Ei".
+  # No such model is installed, so wake_models is empty and Li Ei uses
+  # push-to-talk (press Enter) by default. Add a custom model file later and
+  # set audio.wake_models: ["hey_liei"] to enable voice wake.
+  wake_aliases: ["hey li ei", "hey lee eye", "hey li-ei"]   # stripped from the start of what you say
   language: "en"
   timezone: "auto"
 
@@ -25,13 +26,37 @@ conversation:
   barge_in_margin: 2.5            # must be this many times louder than her own echo
   barge_in_grace_seconds: 0.7     # time spent measuring the echo level
   barge_in_hold_seconds: 0.4      # you must keep talking this long
-  max_reply_words: 60
+  max_reply_words: 0       # 0 = no reply limit; Li Ei answers as long as needed
+
+# Li Ei capabilities: online/offline, research, self-learning, history, coding.
+capabilities:
+  online: "auto"            # auto | online | offline (offline = local Ollama + memory only)
+  web_timeout: 10           # seconds per request; failures simply mean "offline"
+  web_max_results: 5
+  research_pages: 3
+  web_cache_seconds: 600
+  history_enabled: true     # remember past conversations across restarts
+  history_file: "data/history/conversations.db"
+  history_limit: 2000
+  auto_learn: true          # extract durable facts from normal conversation
+  coding_enabled: true
+  coding_confirm: true      # spoken confirmation before writing files or running commands
+  delete_confirmations: 2   # DELETE only: two spoken checks, then a renamed backup first
+  backup_dir: "data/backups"
+  backups_keep: 50          # keep this many recoverable backups (oldest are pruned)
+  backup_max_bytes: 100000000  # never back up a folder bigger than ~100 MB
+  read_before_confirm: true # ask "shall I read it?" after research/page fetch
+  apps_enabled: true        # launch apps, URLs and files from voice commands
+  app_confirm: true         # ONE spoken confirmation (delete is the only 2-check action)
+  command_timeout_seconds: 30
+  command_max_output: 12000
+  file_max_bytes: 40000
 
 audio:
   sample_rate: 16000
   device_index: null        # null = default microphone (python scripts/test_mic.py lists them)
   stall_seconds: 5          # mic silent-stream watchdog: reopen the device after this long
-  wake_models: ["hey_jarvis"]   # openWakeWord model name(s); downloaded by scripts/setup_models.py
+  wake_models: []               # empty = push-to-talk (press Enter); custom "hey_liei" ONNX goes here
   wake_threshold: 0.5       # raise (0.6-0.7) if it triggers by itself, lower if it misses you
   wake_patience: 2          # consecutive 80 ms blocks above threshold (filters one-block false alarms)
   wake_cooldown_seconds: 3
@@ -81,35 +106,51 @@ tts:
       engine: piper
       model_path: "models/piper/your-voice.onnx"   # your own voice file
 
+# What Li Ei may launch. Names on the left are the words you can say;
+# the first available command on the right is used. Exact program names found
+# in PATH are also accepted, as are http(s) URLs and local files/folders.
+apps:
+  open_command: "xdg-open"  # used for URLs, files and folders (the desktop default)
+  allow_path_commands: true # allow any exact executable name in PATH
+  aliases:
+    terminal:
+      - "x-terminal-emulator"
+      - "gnome-terminal"
+      - "konsole"
+      - "xfce4-terminal"
+      - "kitty"
+      - "alacritty"
+      - "xterm"
+    browser: ["xdg-open", "firefox", "chromium", "google-chrome"]
+    web browser: ["xdg-open", "firefox", "chromium", "google-chrome"]
+    files: ["xdg-open", "nautilus", "thunar", "dolphin"]
+    file manager: ["xdg-open", "nautilus", "thunar", "dolphin"]
+    editor: ["xdg-open", "gedit", "kate", "code"]
+    text editor: ["xdg-open", "gedit", "kate", "code"]
+    calculator: ["gnome-calculator", "kcalc", "galculator"]
+    settings: ["gnome-control-center", "systemsettings5"]
+    mail: ["xdg-open", "thunderbird"]
+    music: ["xdg-open", "rhythmbox"]
+
 brain:
-  backend: "anthropic"      # anthropic | ollama
-  # Used automatically when the main backend is unreachable (internet down,
-  # outage). Needs Ollama running. null = no fallback.
-  fallback_backend: null    # null | ollama
+  backend: "ollama"         # local Li Ei model - no cloud API, no API key
+  fallback_backend: null    # null = no fallback; Li Ei is local-only
   local_intents: true       # "turn on the kitchen light" is handled instantly, locally, even offline
-  anthropic:
-    # claude-sonnet-5-5 = smartest, claude-haiku-5-5 = fastest/cheapest (great for voice).
-    # claude-3-5-sonnet-20241022 is RETIRED and will fail.
-    model: "claude-sonnet-5-5"
-    max_tokens: 1024
-    timeout: 25             # seconds before giving up (SDK default is 10 minutes!)
-    max_retries: 2
   ollama:
     host: "http://127.0.0.1:11434"
     model: "li-ei:latest"
-    max_tokens: 1024
+    max_tokens: -1        # -1 = no token cap (Ollama generates until the context fills)
     timeout: 90
   memory_turns: 8
   facts_in_prompt: 15       # remembered facts included in every request
-  temperature: 0.4          # used by Ollama only (current Claude models do not accept it)
+  temperature: 0.4
   max_tool_rounds: 6
-  breaker_failures: 3       # after this many failures in a row, skip the cloud ...
-  breaker_reset_seconds: 45 # ... for this long (answers instantly from the fallback / with an error)
+  breaker_failures: 3       # after this many failures in a row, report the local error
+  breaker_reset_seconds: 45 # ... for this long
 
 vision:
   enabled: true
-  backend: "auto"           # auto = follow brain.backend
-  anthropic_model: "claude-sonnet-5-5"
+  backend: "ollama"         # local vision model; no cloud
   ollama_model: "llava:latest"
   max_tokens: 512
 
@@ -180,10 +221,10 @@ permissions:
     deny_services: ["lock.*", "alarm_control_panel.*", "camera.*"]
   # Enrolled people who are NOT in security.owners.
   member:
-    allow_domains: ["light", "scene", "switch", "climate", "fan", "media_player"]
+    allow_domains: ["light", "scene", "switch", "climate", "fan", "media_player", "web", "history", "learning", "app"]
     deny_services: ["lock.*", "alarm_control_panel.*", "camera.*"]
   owner:
-    allow_domains: ["light", "scene", "switch", "climate", "lock", "alarm_control_panel", "camera", "cover", "fan", "media_player", "vacuum", "humidifier"]
+    allow_domains: ["light", "scene", "switch", "climate", "lock", "alarm_control_panel", "camera", "cover", "fan", "media_player", "vacuum", "humidifier", "web", "history", "learning", "file", "shell", "app"]
     deny_services: []
   # Per-person override: a block named exactly like the enrolled person wins, e.g.
   # sara:

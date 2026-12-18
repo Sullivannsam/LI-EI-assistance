@@ -179,6 +179,22 @@ class ActionGuard:
 
     # ---------- spoken confirmation ----------
 
+    def can_confirm(self) -> bool:
+        """True when Li Ei can actually ask out loud and hear the answer."""
+        return self.recorder is not None and self.stt is not None
+
+    def confirm_optional(
+        self, description: str, person: str = "unknown", default: bool = True
+    ) -> bool:
+        """Ask when a mic is available; otherwise use ``default``.
+
+        Used for courtesy prompts such as "shall I read this?" - destructive
+        actions never use this, they always require a real spoken answer.
+        """
+        if not self.can_confirm():
+            return default
+        return self.confirm(description, person)
+
     def confirm(self, description: str, person: str = "unknown") -> bool:
         """Ask out loud and listen for a yes/no answer. Fails closed."""
         if self.tts is not None:

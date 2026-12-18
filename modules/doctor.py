@@ -42,7 +42,7 @@ def check_python(_: "Config") -> list[tuple[str, str, str]]:
 def check_packages(_: "Config") -> list[tuple[str, str, str]]:
     needed = {
         "numpy": "numpy", "yaml": "pyyaml", "dotenv": "python-dotenv", "requests": "requests",
-        "cryptography": "cryptography", "anthropic": "anthropic", "sounddevice": "sounddevice",
+        "cryptography": "cryptography", "sounddevice": "sounddevice",
         "faster_whisper": "faster-whisper", "openwakeword": "openwakeword", "piper": "piper-tts",
         "pygame": "pygame", "cv2": "opencv-python", "insightface": "insightface",
     }
@@ -146,34 +146,19 @@ def check_stt(cfg: "Config") -> list[tuple[str, str, str]]:
 
 
 def check_brain(cfg: "Config") -> list[tuple[str, str, str]]:
-    backend = str(cfg.get("brain.backend", "anthropic")).lower()
+    """Li Ei is local-only: check the Ollama model, no cloud API key involved."""
+    import requests
+
     out = []
-    if backend == "anthropic":
-        if not os.getenv("ANTHROPIC_API_KEY"):
-            return [(FAIL, "brain", "ANTHROPIC_API_KEY is empty (.env)")]
-        try:
-            from .llm import anthropic_client
-
-            model = str(cfg.get("brain.anthropic.model", "claude-sonnet-5-5"))
-            client = anthropic_client(cfg)
-            client.messages.create(model=model, max_tokens=8, messages=[{"role": "user", "content": "Say ok"}])
-            out.append((OK, "brain", f"Claude answered ({model})"))
-        except Exception as exc:  # noqa: BLE001
-            out.append((FAIL, "brain", f"{exc.__class__.__name__}: {exc}"))
-    else:
-        import requests
-
-        host = str(cfg.get("brain.ollama.host", "http://127.0.0.1:11434")).rstrip("/")
-        try:
-            tags = requests.get(f"{host}/api/tags", timeout=5).json()
-            names = [m.get("name") for m in tags.get("models", [])]
-            model = str(cfg.get("brain.ollama.model"))
-            out.append((OK, "brain", f"Ollama up, model {model} present") if model in names
-                       else (WARN, "brain", f"Ollama up but model {model} not found (have: {names[:5]})"))
-        except Exception as exc:  # noqa: BLE001
-            out.append((FAIL, "brain", f"Ollama not reachable at {host}: {exc}"))
-    fb = cfg.get("brain.fallback_backend")
-    out.append((OK, "fallback", f"{fb} configured") if fb else (WARN, "fallback", "none: no brain when the internet is down"))
+    host = str(cfg.get("brain.ollama.host", "http://127.0.0.1:11434")).rstrip("/")
+    try:
+        tags = requests.get(f"{host}/api/tags", timeout=5).json()
+        names = [m.get("name") for m in tags.get("models", [])]
+        model = str(cfg.get("brain.ollama.model"))
+        out.append((OK, "brain", f"Ollama up, Li Ei model {model} present") if model in names
+                   else (WARN, "brain", f"Ollama up but model {model} not found (have: {names[:5]})"))
+    except Exception as exc:  # noqa: BLE001
+        out.append((FAIL, "brain", f"Ollama not reachable at {host}: {exc}"))
     return out
 
 

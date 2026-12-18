@@ -24,6 +24,7 @@ from collections import deque
 from typing import Any, Callable, TYPE_CHECKING
 
 import numpy as np
+from pathlib import Path
 
 if TYPE_CHECKING:
     from .config import Config
@@ -438,7 +439,7 @@ class WakeWordListener:
 
     def __init__(self, cfg: "Config", mic: MicStream | None = None) -> None:
         self.cfg = cfg
-        self.models: list[str] = list(cfg.get("audio.wake_models", ["hey_jarvis"]))
+        self.models: list[str] = list(cfg.get("audio.wake_models", ["hey_liei"]))
         self.threshold = float(cfg.get("audio.wake_threshold", 0.5))
         self.cooldown = float(cfg.get("audio.wake_cooldown_seconds", 3))
         # consecutive 80 ms blocks above threshold needed: kills one-block false alarms
@@ -454,34 +455,55 @@ class WakeWordListener:
             self._own_mic = True
         return self._mic
 
+    def _local_model_paths(self, names: list[str]) -> list[str]:
+        """Resolve wake names to local ONNX files in models/wake/.
+
+        Li Ei uses a custom wake model (e.g. hey_liei) trained on her own name.
+        No bundled third-party wake-word model is used.
+        """
+        paths: list[str] = []
+        for name in names:
+            path = self.cfg.path(f"models/wake/{name}.onnx")
+            if not path.exists():
+                raise WakeWordUnavailable(
+                    f"Wake model '{name}' is not installed. Put {name}.onnx in models/wake/, "
+                    "or leave audio.wake_models empty and use push-to-talk (press Enter)."
+                )
+            paths.append(str(path))
+        return paths
+
     def _load(self) -> None:
         if self._model is not None:
             return
+        names = [str(n).strip() for n in self.models if str(n).strip()]
+        if not names:
+            raise WakeWordUnavailable(
+                "No wake-word model configured. Li Ei is using push-to-talk (press Enter). "
+                "Add a custom hey_liei ONNX model in models/wake/ to enable voice wake."
+            )
         try:
-            from openwakeword.model import Model  # NB: package name is lowercase
-            from openwakeword import utils as oww_utils
+            from openwakeword.model import Model  # package name is lowercase
         except ImportError as exc:
             raise WakeWordUnavailable(
                 "openwakeword is not installed. Run: pip install openwakeword onnxruntime"
             ) from exc
 
-        def build() -> Any:
-            # "onnx" is the framework name openWakeWord expects (not "onnxruntime");
-            # pass a COPY because openWakeWord rewrites the list in place.
-            return Model(wakeword_models=list(self.models), inference_framework="onnx")
-
-        try:
-            self._model = build()
-        except Exception as first:  # noqa: BLE001 - usually "models not downloaded yet"
-            log.info("Downloading openWakeWord models (first run only)...")
+        errors: list[str] = []
+        # openWakeWord 0.6.x uses wakeword_models=; 0.4.x (installed here) uses
+        # wakeword_model_paths=. Support both without any network access.
+        attempts: tuple[dict[str, Any], ...] = (
+            {"wakeword_models": list(names), "inference_framework": "onnx"},
+            {"wakeword_model_paths": self._local_model_paths(names)},
+        )
+        for kwargs in attempts:
             try:
-                oww_utils.download_models(model_names=list(self.models))
-                self._model = build()
-            except Exception as exc:  # noqa: BLE001
-                raise WakeWordUnavailable(
-                    f"Could not load wake-word models {self.models}: {exc} "
-                    f"(first error: {first}). Run: python scripts/setup_models.py"
-                ) from exc
+                self._model = Model(**kwargs)
+                return
+            except Exception as exc:  # noqa: BLE001 - try the other API version
+                errors.append(f"{exc.__class__.__name__}: {exc}")
+        raise WakeWordUnavailable(
+            f"Could not load wake-word models {names}: " + " | ".join(errors)
+        )
 
     def preload(self) -> None:
         self._load()

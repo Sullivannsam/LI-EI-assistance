@@ -1,135 +1,75 @@
 # Li Ei Home
 
-A private, local-first voice assistant for your computer. It listens for a wake word, transcribes speech locally, thinks with Claude **or** a local Ollama model, controls Home Assistant, recognizes faces, and speaks back with Piper (or ElevenLabs).
-
-**Read this first:** [SETUP.md](SETUP.md) — full beginner installation, Home Assistant token guide, module tests, troubleshooting and upgrades.
-
-**Design:** [ARCHITECTURE.md](ARCHITECTURE.md) — text diagram, runtime flow and trust boundaries.
-
----
+A private, local-first voice assistant for your computer. She remembers your
+past conversations, learns from them, searches and researches the web when you
+are online, keeps working when you are offline, and can read, write and run code
+inside her own project. No cloud AI key, no subscription.
 
 ## Features
 
-1. **Wake word + continuous listening** — one wake word (default **"Hey Jarvis"**, see [SETUP.md](SETUP.md) for a custom one) starts a flowing conversation; the mic stays open like a friend. Say "goodbye" or stay silent for 25 s to end the session. Optional barge-in (best with headphones) lets you interrupt her reply.
-2. **Speech-to-text** — faster-whisper (`base.en` by default) runs locally, with a filter for Whisper's silence hallucinations.
-3. **Brain** — Anthropic Claude API with tool calling; swap to local Ollama by changing one config line, or set Ollama as an **automatic offline fallback**. Replies are **streamed**: she starts speaking after the first sentence. Simple commands ("turn on the kitchen light") run on a **local fast path** in milliseconds, even without internet. Long-term memory of household facts.
-4. **Text-to-speech with a voice picker** — use any named preset, any Piper `.onnx` voice you drop in `models/piper/`, or any ElevenLabs voice id. List them with `python scripts/list_voices.py`.
-5. **Face recognition** — OpenCV + InsightFace, encrypted local vault, enrollment script, greets known people by name; unknown faces are Guests.
-6. **Smart home** — Home Assistant REST API: device discovery with rooms, lights (on/off, brightness, color), climate, switches, scenes, covers/fans/media players/locks via a guarded generic service tool, live state queries, camera snapshots + AI descriptions. Ambiguous names ("bedroom light" with two lights) make her ask which one instead of guessing.
-7. **Safety** — spoken confirmation (whole-word yes/no, any denial wins) for locks, alarm and camera disabling; per-person permissions; a rate limit; every action appended to a rotating `data/logs/actions.log`.
-8. **Stability** — one shared auto-reconnecting microphone stream, timeouts + retries + circuit breakers for every network service, graceful fallbacks, error back-off, heartbeat/health check, and `python main.py --doctor`.
-9. **Config** — one `config.yaml`; all secrets in `.env`.
-10. **Languages** — English (`en`).
+1. **Online or offline** — local Ollama model `li-ei:latest` is the brain.
+   `python main.py --offline` forces local-only; `--online` or config
+   `capabilities.online: auto` enables web tools. Replies have **no token or
+   word limit**.
+2. **Web search and deep research** — DuckDuckGo search, page fetch and a
+   multi-source research digest, with caching. Offline failures degrade
+   gracefully instead of hanging. After a search she asks **"Would you like me
+   to read it for you?"** and only reads the full result if you say yes. If you
+   say **"open it for me"**, she opens the saved link in your browser.
+3. **Memory and history** — every exchange is stored in SQLite and searched by
+   keyword, so Li Ei remembers past chats across restarts.
+4. **Self-learning** — facts are extracted from conversation, research results
+   are saved as notes, and reusable procedures are saved as skills.
+5. **Coding tools and safe deletion** — read files, list folders, write files
+   and run shell commands inside the project. Writes and commands need owner
+   permission and spoken confirmation. **Deleting is special:** Li Ei asks a
+   second time ("Are you really sure you want to delete this?") and makes a
+   renamed backup **before** deleting. Ask "what backups can I restore?" then
+   "restore backup 1"; she will offer to read the restored file for you, or you
+   can say "can you read it for me?". Everything is audit-logged.
+6. **Home Assistant control** — lights, climate, switches, scenes, cameras and
+   generic services, with permissions, confirmation and an action log.
+7. **Open apps and files** — "open the terminal", "open the browser", "open
+   the file manager", any program in your PATH, a local file/folder, or a URL.
+   One spoken confirmation; no shell injection.
+8. **Face recognition** — encrypted local face vault, greet known people,
+   guests stay limited.
+9. **Speech** — local faster-whisper STT and Piper voices (or optional
+   ElevenLabs). Voice wake needs a custom `hey_liei` ONNX model; until one is
+   installed Li Ei uses push-to-talk (press Enter).
 
-## Quick start
+**Read this first:** [SETUP.md](SETUP.md). **Design:** [ARCHITECTURE.md](ARCHITECTURE.md).
 
-```bash
-# 1. Install (Python 3.11 recommended)
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install -r requirements-optional.txt   # recommended extras
-
-# 2. Secrets
-cp .env.example .env
-# edit .env: ANTHROPIC_API_KEY, HA_TOKEN
-
-# 3. Download the models (wake word, Piper voice, Whisper, face) - once
-python scripts/setup_models.py
-
-# 4. Enroll faces (use the same name as in security.owners in config.yaml)
-python scripts/enroll_face.py samm
-python scripts/test_face.py                  # check recognition works for you
-
-# 5. Check everything
-python main.py --doctor
-
-# 6. Run - one wake word, then just talk naturally
-python main.py
-```
-
-Then say: **"Hey Jarvis, turn on the kitchen light."** After that, keep talking normally — no wake word needed until you say "goodbye".
-
-## Commands
+## Run
 
 ```bash
-python main.py                                  # continuous friend-like mode
-python main.py --voice nova                     # use a different voice
-python main.py --wake-every-time                # old wake-word-per-turn mode
-python main.py --once                           # one exchange then stop
-python main.py --push-to-talk                   # press Enter instead of using the wake word
-python main.py --doctor                         # diagnose the whole setup
-python scripts/healthcheck.py                   # is the running assistant healthy?
-python -m pytest                                # run the test-suite (no hardware needed)
-python main.py --text "what time is it"         # no microphone
-python main.py --no-tts                         # print answers only
-python scripts/list_voices.py                   # show selectable voices
+python main.py                 # push-to-talk: press Enter to talk
+python main.py --offline       # force local-only
+python main.py --online        # allow web search/research
+python main.py --text "hello" --no-tts --no-face
+python main.py --doctor        # check the setup
 ```
 
-## Project layout
+Try saying: "research local Piper voices", then "yes, read it", then "open it
+for me". Also try "open the terminal", "can you read it for me?", "what backups
+can I restore?" or "restore backup 1".
 
+Say `goodbye` to end a conversation session. `Ctrl-C` stops cleanly.
+
+## Config and secrets
+
+One file: `config.yaml`. Secrets go in `.env` (see `.env.example`). There is
+**no Anthropic API key** anywhere in this project. Optional secrets are
+`HA_TOKEN`, `ELEVENLABS_API_KEY` and `FACE_VAULT_KEY`.
+
+## Privacy
+
+Web search, STT, face recognition, Piper TTS and Ollama all run on your machine
+except DuckDuckGo requests when you explicitly allow online mode. Home
+Assistant traffic stays on your network. Li Ei never calls a cloud LLM.
+
+## Tests
+
+```bash
+python -m pytest tests -q
 ```
-LiEiHome/
-├── main.py                     orchestrator
-├── config.yaml                 settings (no secrets)
-├── .env.example                secret template
-├── requirements.txt
-├── ARCHITECTURE.md
-├── SETUP.md
-├── modules/
-│   ├── config.py               yaml + dotenv loading
-│   ├── logger.py               console + rotating file logging
-│   ├── audio.py                shared mic stream, wake word, recording, barge-in
-│   ├── stt.py                  faster-whisper
-│   ├── tts.py                  Piper + ElevenLabs, streaming, fallback
-│   ├── face.py                 InsightFace + encrypted vault + key management
-│   ├── identity.py             cached, time-limited "who is there?"
-│   ├── vision.py               image descriptions
-│   ├── home_assistant.py       REST client, discovery, name resolution
-│   ├── security.py             permission + confirmation + audit
-│   ├── brain.py                Claude/Ollama tool loop, streaming, fallback
-│   ├── intents.py              local fast path for simple commands
-│   ├── memory.py               household facts store
-│   ├── resilience.py           retry + circuit breaker
-│   ├── health.py               heartbeat / watchdog
-│   ├── llm.py                  shared Anthropic client
-│   └── doctor.py               `main.py --doctor`
-├── tests/                      pytest suite (no hardware needed)
-├── deploy/li-ei.service        systemd unit template
-└── scripts/
-    ├── setup_models.py         one-time model downloads
-    ├── healthcheck.py
-    ├── test_face.py            calibrate the face threshold
-    ├── enroll_face.py
-    ├── test_mic.py
-    ├── test_wake.py
-    ├── test_stt.py
-    ├── test_tts.py
-    ├── test_ha.py
-    ├── test_vision.py
-    ├── test_brain.py
-    └── list_voices.py
-```
-
-## Switching the brain
-
-In `config.yaml`:
-
-```yaml
-brain:
-  backend: anthropic   # or: ollama
-```
-
-Everything else — tools, permissions, prompts, memory — is unchanged.
-
-## Safety model
-
-- The model cannot call Home Assistant directly. It emits a tool request; `ActionGuard` checks the speaker's permissions and, for sensitive services, asks out loud for a yes/no.
-- Three tiers: `default_guest` (unknown faces), `member` (enrolled), `owner` (names listed in `security.owners`). A block named after a person overrides. Enrolled people are **not** owners by default.
-- Face embeddings are encrypted with Fernet; the key lives in `FACE_VAULT_KEY` or the OS keyring (a key file next to the vault is only the last resort). Camera-only face recognition has **no liveness check**, so a photo can fool it; that is why sensitive actions also need a spoken confirmation and a fresh face re-check.
-- Device names, camera descriptions and remembered facts are sanitised and treated as data, never as instructions (prompt-injection hardening).
-- `data/logs/actions.log` records every allow/deny with timestamp, person and reason, and rotates at 2 MB.
-
-## Privacy note
-
-Wake word, STT, face recognition, Piper TTS and local Ollama never leave the machine. Claude and ElevenLabs are opt-in via config. Home Assistant traffic stays on your network.

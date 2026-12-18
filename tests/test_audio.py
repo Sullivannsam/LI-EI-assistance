@@ -110,7 +110,7 @@ class FakeModel:
     def __init__(self, scores): self.scores, self.i, self.resets = scores, 0, 0
     def predict(self, chunk):
         s = self.scores[min(self.i, len(self.scores) - 1)]; self.i += 1
-        return {"hey_jarvis": [s]}
+        return {"hey_liei": [s]}
     def reset(self): self.resets += 1
 
 
@@ -122,9 +122,9 @@ def test_wake_requires_patience_and_resets(make_cfg):
     for _ in range(5):
         mic.feed(quiet())
     hits = []
-    assert w.listen(timeout=2, on_detect=hits.append, flush=False) == "hey_jarvis"
+    assert w.listen(timeout=2, on_detect=hits.append, flush=False) == "hey_liei"
     assert w._model.i == 5  # the lone 0.9 spike did not trigger; the pair did
-    assert w._model.resets == 1 and hits == ["hey_jarvis"]
+    assert w._model.resets == 1 and hits == ["hey_liei"]
 
 
 def test_wake_timeout(make_cfg):

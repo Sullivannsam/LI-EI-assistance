@@ -11,8 +11,8 @@ def test_doctor_reports_and_never_crashes(make_cfg, capsys):
     assert "camera exploded" in out and "1 problem(s)" in out
 
 
-def test_config_check_flags_retired_model(make_cfg):
-    cfg = make_cfg({"brain.anthropic.model": "claude-3-5-sonnet-20241022"})
+def test_config_checks_local_brain(make_cfg):
+    cfg = make_cfg({"brain.backend": "ollama"})
     rows = check_config(cfg)
-    assert any(s == WARN and "retired" in d for s, _, d in rows)
+    assert not any("anthropic" in d.lower() for _, _, d in rows)
     assert check_python(cfg)[0][0] == OK

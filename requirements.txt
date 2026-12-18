@@ -7,9 +7,10 @@ python-dotenv>=1.0.1,<2
 PyYAML>=6.0.2,<7
 
 # Audio / wake word / speech recognition
-# (openWakeWord's newest release is 0.6.0; the old ">=0.6.1" pin made pip fail.
-#  Its models are downloaded separately: python scripts/setup_models.py)
-openwakeword>=0.6.0,<0.7
+# openWakeWord 0.4.x is installed and works offline (models are bundled).
+# 0.6.x needs tflite-runtime, which has no wheel on Python 3.14. Leave empty
+# audio.wake_models in config.yaml to use push-to-talk instead.
+openwakeword>=0.4.0,<0.5
 faster-whisper>=1.1.0,<2
 sounddevice>=0.5.1,<0.6
 soundfile>=0.13.1,<0.14
@@ -19,8 +20,7 @@ numpy>=1.26.4,<2
 piper-tts>=1.3.0,<2
 pygame>=2.6.1,<3
 
-# Brain + HTTP (anthropic SDK 2.x no longer accepts `temperature`; the code does not send it)
-anthropic>=0.49.0,<3
+# Brain: local Ollama only - no cloud SDK and no API key
 requests>=2.32.3,<3
 
 # Vision / face

@@ -93,7 +93,7 @@ def make(make_cfg, audios=(), texts=(), replies=None, intents=None, who="samm", 
     comps = {
         "mic": FakeMic(), "recorder": FakeRecorder(audios), "stt": FakeSTT(texts), "tts": FakeTTS(),
         "brain": FakeBrain(replies), "guard": FakeGuard(), "intents": FakeIntents(intents),
-        "identity": FakeIdentity(who), "wake": FakeWake(["hey_jarvis"]), "face": types.SimpleNamespace(available=False),
+        "identity": FakeIdentity(who), "wake": FakeWake(["hey_liei"]), "face": types.SimpleNamespace(available=False),
         "ha": types.SimpleNamespace(available=True),
     }
     a = Assistant(cfg, comps, **kw)
@@ -105,10 +105,10 @@ def test_is_exit_and_wake_strip(make_cfg):
     assert is_exit("goodbye", cfg) and is_exit("ok bye", cfg)
     assert not is_exit("turn off the light that's all I need right now thanks", cfg)   # long sentence
     assert not is_exit("maybe tomorrow", cfg)                                           # whole words only
-    cfg2 = make_cfg({"assistant.wake_aliases": ["hey li ei"], "audio.wake_models": ["hey_jarvis"]})
-    assert strip_wake_words("Hey Jarvis, turn on the light", cfg2) == "turn on the light"
+    cfg2 = make_cfg({"assistant.wake_aliases": ["hey li ei"], "audio.wake_models": ["hey_liei"]})
+    assert strip_wake_words("Hey Li Ei, turn on the light", cfg2) == "turn on the light"
     assert strip_wake_words("hey li ei what time is it", cfg2) == "what time is it"
-    assert strip_wake_words("Hey Jarvis", cfg2) == ""
+    assert strip_wake_words("Hey Li Ei", cfg2) == ""
     assert strip_wake_words("turn on the light", cfg2) == "turn on the light"
 
 
@@ -120,9 +120,9 @@ def test_session_ends_on_idle_timeout(make_cfg):
 
 def test_conversation_flow_flush_and_exit(make_cfg):
     a, c = make(make_cfg, audios=[SPEECH, SPEECH, SPEECH],
-                texts=["Hey Jarvis turn on the thing", "what is two plus two", "goodbye"],
+                texts=["Hey Li Ei turn on the thing", "what is two plus two", "goodbye"],
                 replies=["Done.", "Four."], use_face=False,
-                cfg_over={"audio.wake_models": ["hey_jarvis"]})
+                cfg_over={"audio.wake_models": ["hey_liei"]})
     a.run_session()
     assert [x[0] for x in c["brain"].calls] == ["turn on the thing", "what is two plus two"]
     flushes = [call["flush"] for call in c["recorder"].calls]
@@ -203,7 +203,7 @@ def test_run_loop_survives_errors_and_stops_cleanly(make_cfg, monkeypatch):
             raise AudioError("mic hiccup")
         real()
     a.run_session = flaky
-    c["wake"].hits = ["hey_jarvis", "hey_jarvis"]
+    c["wake"].hits = ["hey_liei", "hey_liei"]
     assert a.run() == 0
     assert attempts["n"] == 2 and c["mic"].started and c["mic"].stopped
 

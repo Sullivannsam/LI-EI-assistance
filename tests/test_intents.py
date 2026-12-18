@@ -98,3 +98,31 @@ def test_time_and_disable(world, make_cfg):
     assert intents.try_handle("what time is it", "samm").startswith("It's ")
     intents.enabled = False
     assert intents.try_handle("what time is it", "samm") is None
+
+
+class StubBrain:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    def execute_tool(self, name, args, person, permissions):
+        self.calls.append((name, args, person))
+        return self.result
+
+    def remember_turn(self, *a, **kw):
+        pass
+
+
+def test_read_it_for_me_fast_path(make_cfg):
+    brain = StubBrain({"ok": True, "content": "The research said: cats are great."})
+    intents = LocalIntents(brain, make_cfg())
+    assert intents.try_handle("Can you read it for me?", "samm") == "The research said: cats are great."
+    assert brain.calls == [("read_last", {}, "samm")]
+
+
+def test_list_backups_fast_path(make_cfg):
+    brain = StubBrain({"ok": True, "backups": [{"id": "1", "name": "notes.txt", "when": "today"}]})
+    intents = LocalIntents(brain, make_cfg())
+    reply = intents.try_handle("what backups can I restore?", "samm")
+    assert "notes.txt" in reply and "Which one" in reply
+    assert brain.calls == [("list_backups", {}, "samm")]

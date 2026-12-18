@@ -26,14 +26,23 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("li_ei_home.intents")
 
-_FILLER = re.compile(r"^(?:(?:hey|ok|okay) )?(?:li ei |lee eye |jarvis )?(?:please |can you |could you |would you )+", re.I)
-_MULTI = re.compile(r"\b(?:and|then|also|but|or|while|if|when|because)\b|[,;?]")
+_FILLER = re.compile(r"^(?:(?:hey|ok|okay) )?(?:li ei |lee eye |li-ei )?(?:please |can you |could you |would you )+", re.I)
+_MULTI = re.compile(r"\b(?:and|then|also|but|or|while|if|when|because)\b|[,;]")
 
 ON_OFF_A = re.compile(r"^(?:turn|switch) (?P<state>on|off) (?:the )?(?P<name>[a-z0-9' ]+)$")
 ON_OFF_B = re.compile(r"^(?:turn|switch) (?:the )?(?P<name>[a-z0-9' ]+?) (?P<state>on|off)$")
 BRIGHT = re.compile(r"^(?:set|change|dim|brighten) (?:the )?(?P<name>[a-z0-9' ]+?)(?: brightness)? to (?P<n>\d{1,3}) ?(?:percent|%)$")
 TEMP = re.compile(r"^(?:set|change) (?:the )?(?P<name>[a-z0-9' ]*?)(?: temperature)? to (?P<n>\d{2}(?:\.\d)?)(?: degrees?)?$")
 TIME = re.compile(r"^what(?:'s| is) the time(?: now)?$|^what time is it(?: now)?$")
+READ_IT = re.compile(r"^read (?:it|that|this)(?: (?:for|to) me| out loud| aloud)?$")
+OPEN_IT = re.compile(
+    r"^open (?:it|that|this|the link|the url)(?: (?:for me|in (?:the )?browser))?$"
+)
+OPEN_APP = re.compile(r"^open (?:the |a )?(?P<name>[a-z0-9][a-z0-9 ._+-]{0,60})$")
+RESTORE_LIST = re.compile(
+    r"^(?:what|which) (?:files?|backups?|things?) (?:can|could|do|may) i restore$"
+    r"|^list (?:my )?backups?$|^show (?:me )?(?:my )?backups?$"
+)
 
 _LIGHT_WORDS = {"light", "lights", "lamp", "lamps"}
 _SWITCH_WORDS = {"fan", "plug", "socket", "outlet", "switch", "heater", "kettle"}
@@ -42,7 +51,7 @@ _AC_ALIASES = re.compile(r"\b(?:air conditioner|air conditioning|aircon|a c)\b")
 
 def normalise(text: str) -> str:
     t = text.strip().lower().replace("\u2019", "'")
-    t = re.sub(r"[.!]+$", "", t)
+    t = re.sub(r"[.!?]+$", "", t)
     t = re.sub(r"\s+", " ", t)
     t = _FILLER.sub("", t)
     t = re.sub(r" please$", "", t)
@@ -83,6 +92,35 @@ class LocalIntents:
     def _dispatch(self, t: str, person: str) -> str | None:
         if TIME.match(t):
             return datetime.now().strftime("It's %I:%M %p.").replace("It's 0", "It's ")
+
+        if READ_IT.match(t):
+            result = self.brain.execute_tool("read_last", {}, person, {})
+            if result.get("ok") and result.get("content"):
+                return str(result["content"])
+            return None
+
+        if OPEN_IT.match(t):
+            # The user's "open it for me" is the confirmation for a link we just found.
+            result = self.brain.execute_tool("open_last", {"confirmed": True}, person, {})
+            return str(result.get("message", "Opened it.")) if result.get("ok") else None
+
+        m = OPEN_APP.match(t)
+        if m:
+            name = m["name"].strip()
+            result = self.brain.execute_tool("open_app", {"name": name}, person, {})
+            return str(result.get("message", f"Opened {name}.")) if result.get("ok") else None
+
+        if RESTORE_LIST.match(t):
+            result = self.brain.execute_tool("list_backups", {}, person, {})
+            if not result.get("ok"):
+                return None
+            items = result.get("backups", [])
+            if not items:
+                return "I have no backups yet, so there is nothing to restore."
+            words = ", ".join(
+                f"{i['id']}: {i['name']} from {i['when']}" for i in items[:8]
+            )
+            return f"I have these backups: {words}. Which one should I restore?"
 
         m = ON_OFF_A.match(t) or ON_OFF_B.match(t)
         if m:

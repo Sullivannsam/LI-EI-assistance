@@ -24,15 +24,18 @@ def step(title: str) -> None:
 
 
 step("Wake word models")
-try:
-    from openwakeword import utils
-
-    names = list(cfg.get("audio.wake_models", ["hey_jarvis"]))
-    utils.download_models(model_names=names)
-    print("OK:", ", ".join(names))
-except Exception as exc:  # noqa: BLE001
-    problems += 1
-    print("FAILED:", exc)
+names = list(cfg.get("audio.wake_models", []))
+if not names:
+    print("SKIP: no voice wake model configured - Li Ei uses push-to-talk (press Enter).")
+else:
+    for name in names:
+        path = cfg.path(f"models/wake/{name}.onnx")
+        if path.exists():
+            print("OK:", path.name)
+        else:
+            problems += 1
+            print(f"FAILED: {name} - put a custom {name}.onnx in models/wake/ "
+                  "(voice wake needs a model trained on 'Hey Li Ei'; otherwise use push-to-talk).")
 
 step("Piper voice")
 try:

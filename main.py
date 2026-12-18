@@ -30,17 +30,22 @@ from modules.audio import (
     AudioError, BargeInMonitor, MicStream, Recorder, WakeWordListener, WakeWordUnavailable,
 )
 from modules.brain import Brain, BrainError
+from modules.coding import CodingTools
 from modules.config import load_config
 from modules.face import FaceVault
+from modules.history import HistoryStore
+from modules.learning import LearningStore
 from modules.health import Heartbeat
 from modules.home_assistant import HomeAssistant
 from modules.identity import IdentityService
 from modules.intents import LocalIntents
+from modules.launcher import AppLauncher
 from modules.logger import setup_logger
 from modules.security import ActionGuard, contains_phrase
 from modules.stt import STT
 from modules.tts import TTS
 from modules.vision import Vision
+from modules.web import WebAccess
 
 log = logging.getLogger("li_ei_home.main")
 
@@ -66,12 +71,22 @@ def build_components(cfg: Any, voice: str | None = None) -> dict[str, Any]:
     guard = ActionGuard(
         cfg, recorder, stt, tts, identity_refresher=lambda: identity.current(force=True)
     )
-    brain = Brain(cfg, ha, vision, guard)
+    web = WebAccess(cfg)
+    history = HistoryStore(cfg)
+    learning = LearningStore(cfg)
+    coding = CodingTools(cfg, guard)
+    launcher = AppLauncher(cfg, guard)
+    brain = Brain(
+        cfg, ha, vision, guard, web=web, history=history, learning=learning,
+        coding=coding, launcher=launcher,
+    )
     return {
         "logger": logger, "mic": mic, "recorder": recorder, "stt": stt, "tts": tts,
         "ha": ha, "vision": vision, "face": face, "identity": identity,
         "guard": guard, "brain": brain, "intents": LocalIntents(brain, cfg),
         "wake": WakeWordListener(cfg, mic),
+        "web": web, "history": history, "learning": learning, "coding": coding,
+        "backups": coding.backups, "reading": brain.reading, "launcher": launcher,
     }
 
 
@@ -89,7 +104,7 @@ def is_exit(text: str, cfg: Any) -> bool:
 
 
 def strip_wake_words(text: str, cfg: Any) -> str:
-    """Remove a leading wake phrase ("Hey Jarvis, turn on...") that the recorder
+    """Remove a leading wake phrase ("Hey Li Ei, turn on...") that the recorder
     picked up from the tail of the wake word itself."""
     aliases = list(cfg.get("assistant.wake_aliases", [])) + [str(cfg.get("assistant.wake_word", ""))]
     aliases += [str(m).replace("_", " ") for m in cfg.get("audio.wake_models", [])]
@@ -361,16 +376,16 @@ class Assistant:
     def startup(self) -> None:
         self.hb.progress("starting")
         self.hb.start()
+        if not self.cfg.get("audio.wake_models"):
+            log.info("No wake-word model configured - using push-to-talk (press Enter).")
+            self.push_to_talk = True
         if not self.push_to_talk:
             try:
                 self.wake.preload()
             except WakeWordUnavailable as exc:
-                if sys.stdin and sys.stdin.isatty():
-                    log.error("%s", exc)
-                    log.warning("Wake word unavailable - switching to push-to-talk (press Enter).")
-                    self.push_to_talk = True
-                else:
-                    raise
+                log.error("%s", exc)
+                log.warning("Wake word unavailable - switching to push-to-talk (press Enter).")
+                self.push_to_talk = True
         self.mic.start()
         self._preload()
 
@@ -383,8 +398,16 @@ class Assistant:
             self.hb.stop()
             return 2
         trigger = "press Enter" if self.push_to_talk else f'say "{self.cfg.get("assistant.wake_word", "hey li ei")}"'
-        wake_models = ", ".join(self.cfg.get("audio.wake_models", []))
+        wake_models = ", ".join(self.cfg.get("audio.wake_models", [])) or "none (push-to-talk)"
         print(f"{self.name} is ready ({trigger}). Wake-word model(s): {wake_models}. Voice: {self.tts.voice_name}.")
+        web = self.c.get("web")
+        history = self.c.get("history")
+        learning = self.c.get("learning")
+        if web and history and learning:
+            print(
+                f"{self.name}: {web.status()} | remembered {history.count()} past turns | "
+                f"{len(learning.list_skills())} learned skill(s)."
+            )
         try:
             while not self.stopping:
                 try:
@@ -445,11 +468,17 @@ def main(argv: list[str] | None = None) -> int:
         "--wake-every-time", action="store_true",
         help="require the wake word for every turn (disables continuous mode)",
     )
+    parser.add_argument("--offline", action="store_true", help="force local-only mode (no web calls)")
+    parser.add_argument("--online", action="store_true", help="allow web search and research")
     args = parser.parse_args(argv)
 
     cfg = load_config()
     if args.wake_every_time:
         cfg.data.setdefault("conversation", {})["mode"] = "wake"
+    if args.offline:
+        cfg.data.setdefault("capabilities", {})["online"] = "offline"
+    elif args.online:
+        cfg.data.setdefault("capabilities", {})["online"] = "online"
 
     if args.doctor:
         from modules.doctor import run_doctor
