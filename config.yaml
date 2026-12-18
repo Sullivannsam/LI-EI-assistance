@@ -154,8 +154,11 @@ brain:
 vision:
   enabled: true
   backend: "ollama"         # local vision model; no cloud
-  ollama_model: "llava:latest"
-  max_tokens: 512
+  ollama_model: "moondream" # fast/small for "look at this" (pull: ollama pull moondream)
+  max_tokens: 180           # short, quick descriptions
+  max_image_px: 896         # smaller image = faster vision
+  warmup_frames: 2          # fewer webcam frames before capture
+  timeout: 45
 
 face:
   enabled: true
